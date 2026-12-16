@@ -86,6 +86,14 @@
     }
     .msg.ok { display: block; background: rgba(34, 197, 94, 0.14); border: 1px solid rgba(34, 197, 94, 0.45); color: #86efac; }
     .msg.err { display: block; background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.45); color: #fca5a5; }
+    /* Honeypot fuera de pantalla */
+    .hp-wrap {
+      position: absolute;
+      left: -9999px;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+    }
   </style>
 </head>
 <body>
@@ -105,6 +113,12 @@
       <label for="message">Mensaje</label>
       <textarea id="message" name="message" maxlength="2000" placeholder="Contanos qué pensás o qué podemos mejorar..." required></textarea>
 
+      <!-- Honeypot: invisible para usuarios reales -->
+      <div class="hp-wrap" aria-hidden="true">
+        <label for="website">Sitio web</label>
+        <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
+      </div>
+
       <div class="meta">
         <span>Mínimo 3 caracteres</span>
         <span id="char-count">0 / 2000</span>
@@ -122,9 +136,15 @@
     const SUPABASE_ANON_KEY = 'sb_publishable_wZDh4hhlunz-Ebij3RZYZA_97TPP_0Z';
     const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+    const COOLDOWN_MS = 30_000; // 30 segundos entre envíos desde el mismo navegador
+    const MIN_DWELL_MS = 3_000; // Mínimo 3 segundos en la página
+    const STORAGE_KEY = 'anon_feedback_last_sent_at';
+    const loadedAt = Date.now();
+
     const form = document.getElementById('feedback-form');
     const categoryEl = document.getElementById('category');
     const messageEl = document.getElementById('message');
+    const honeypotEl = document.getElementById('website');
     const charCountEl = document.getElementById('char-count');
     const submitBtn = document.getElementById('submit-btn');
     const statusBox = document.getElementById('status-box');
@@ -142,11 +162,38 @@
       e.preventDefault();
       statusBox.className = 'msg';
 
+      // Si el honeypot fue completado, fingimos éxito sin tocar la DB
+      if (honeypotEl.value.trim() !== '') {
+        messageEl.value = '';
+        charCountEl.textContent = '0 / 2000';
+        showStatus('ok', '¡Gracias! Tu feedback anónimo fue enviado.');
+        return;
+      }
+
+      if (Date.now() - loadedAt < MIN_DWELL_MS) {
+        showStatus('err', 'Esperá un par de segundos antes de enviar.');
+        return;
+      }
+
+      const lastSent = Number(localStorage.getItem(STORAGE_KEY) || '0');
+      const remainingMs = COOLDOWN_MS - (Date.now() - lastSent);
+      if (remainingMs > 0) {
+        const secs = Math.ceil(remainingMs / 1000);
+        showStatus('err', `Esperá ${secs}s antes de enviar otro mensaje.`);
+        return;
+      }
+
       const category = categoryEl.value;
       const message = messageEl.value.trim();
 
       if (message.length < 3 || message.length > 2000) {
         showStatus('err', 'El mensaje debe tener entre 3 y 2000 caracteres.');
+        return;
+      }
+
+      // Evita mensajes de un solo carácter repetido (ej. "aaaaaaa")
+      if (/^(.)\1+$/.test(message)) {
+        showStatus('err', 'Escribí un mensaje un poco más variado.');
         return;
       }
 
@@ -160,6 +207,7 @@
 
         if (error) throw error;
 
+        localStorage.setItem(STORAGE_KEY, String(Date.now()));
         messageEl.value = '';
         charCountEl.textContent = '0 / 2000';
         showStatus('ok', '¡Gracias! Tu feedback anónimo fue enviado.');
