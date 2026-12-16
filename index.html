@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Enviar Feedback Anónimo</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --card: #131b31;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --border: #263354;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --ok: #22c55e;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .card {
+      width: 100%;
+      max-width: 520px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.35);
+    }
+    h1 { margin: 0 0 8px; font-size: 1.5rem; }
+    p.sub { margin: 0 0 22px; color: var(--muted); font-size: 0.95rem; line-height: 1.5; }
+    label { display: block; margin-bottom: 6px; font-size: 0.9rem; font-weight: 600; }
+    select, textarea {
+      width: 100%;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      padding: 12px;
+      font-family: inherit;
+      font-size: 0.95rem;
+      margin-bottom: 16px;
+    }
+    textarea { min-height: 135px; resize: vertical; }
+    select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    .meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: -10px;
+      margin-bottom: 16px;
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+    button {
+      width: 100%;
+      padding: 12px 16px;
+      border: 0;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { background: var(--accent-hover); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .msg {
+      margin-top: 16px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      display: none;
+    }
+    .msg.ok { display: block; background: rgba(34, 197, 94, 0.14); border: 1px solid rgba(34, 197, 94, 0.45); color: #86efac; }
+    .msg.err { display: block; background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.45); color: #fca5a5; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>Feedback Anónimo</h1>
+    <p class="sub">Escribí tu mensaje sin registrarte. No se guarda tu nombre, correo ni dirección IP en la aplicación.</p>
+
+    <form id="feedback-form">
+      <label for="category">Categoría</label>
+      <select id="category" name="category" required>
+        <option value="general">General</option>
+        <option value="idea">Idea</option>
+        <option value="bug">Bug / Error</option>
+        <option value="otro">Otro</option>
+      </select>
+
+      <label for="message">Mensaje</label>
+      <textarea id="message" name="message" maxlength="2000" placeholder="Contanos qué pensás o qué podemos mejorar..." required></textarea>
+
+      <div class="meta">
+        <span>Mínimo 3 caracteres</span>
+        <span id="char-count">0 / 2000</span>
+      </div>
+
+      <button type="submit" id="submit-btn">Enviar anónimamente</button>
+      <div id="status-box" class="msg" role="status" aria-live="polite"></div>
+    </form>
+  </main>
+
+  <script type="module">
+    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+    const SUPABASE_URL = 'https://vetomocepmdqsvsiaipy.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_wZDh4hhlunz-Ebij3RZYZA_97TPP_0Z';
+    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const form = document.getElementById('feedback-form');
+    const categoryEl = document.getElementById('category');
+    const messageEl = document.getElementById('message');
+    const charCountEl = document.getElementById('char-count');
+    const submitBtn = document.getElementById('submit-btn');
+    const statusBox = document.getElementById('status-box');
+
+    messageEl.addEventListener('input', () => {
+      charCountEl.textContent = `${messageEl.value.length} / 2000`;
+    });
+
+    function showStatus(type, text) {
+      statusBox.className = `msg ${type}`;
+      statusBox.textContent = text;
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      statusBox.className = 'msg';
+
+      const category = categoryEl.value;
+      const message = messageEl.value.trim();
+
+      if (message.length < 3 || message.length > 2000) {
+        showStatus('err', 'El mensaje debe tener entre 3 y 2000 caracteres.');
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Enviando...';
+
+      try {
+        const { error } = await supabase
+          .from('feedbacks')
+          .insert([{ category, message }]);
+
+        if (error) throw error;
+
+        messageEl.value = '';
+        charCountEl.textContent = '0 / 2000';
+        showStatus('ok', '¡Gracias! Tu feedback anónimo fue enviado.');
+      } catch (err) {
+        showStatus('err', err?.message || 'No se pudo enviar el feedback.');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Enviar anónimamente';
+      }
+    });
+  </script>
+</body>
+</html>
