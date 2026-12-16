@@ -86,7 +86,6 @@
     }
     .msg.ok { display: block; background: rgba(34, 197, 94, 0.14); border: 1px solid rgba(34, 197, 94, 0.45); color: #86efac; }
     .msg.err { display: block; background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.45); color: #fca5a5; }
-    /* Honeypot fuera de pantalla */
     .hp-wrap {
       position: absolute;
       left: -9999px;
@@ -113,7 +112,6 @@
       <label for="message">Mensaje</label>
       <textarea id="message" name="message" maxlength="2000" placeholder="Contanos qué pensás o qué podemos mejorar..." required></textarea>
 
-      <!-- Honeypot: invisible para usuarios reales -->
       <div class="hp-wrap" aria-hidden="true">
         <label for="website">Sitio web</label>
         <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
@@ -162,7 +160,6 @@
       e.preventDefault();
       statusBox.className = 'msg';
 
-      // Si el honeypot fue completado, fingimos éxito sin tocar la DB
       if (honeypotEl.value.trim() !== '') {
         messageEl.value = '';
         charCountEl.textContent = '0 / 2000';
@@ -191,7 +188,6 @@
         return;
       }
 
-      // Evita mensajes de un solo carácter repetido (ej. "aaaaaaa")
       if (/^(.)\1+$/.test(message)) {
         showStatus('err', 'Escribí un mensaje un poco más variado.');
         return;
